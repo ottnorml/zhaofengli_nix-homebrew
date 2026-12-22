@@ -36,6 +36,19 @@ let
 
   brew = if cfg.patchBrew then patchBrew cfg.package else cfg.package;
   ruby = pkgs.ruby_4_0;
+  minJsonVersion = "2.19.2";
+  json =
+    if lib.versionAtLeast ruby.gems.json.version minJsonVersion then
+      ruby.gems.json
+    else
+      ruby.gems.json.overrideAttrs (_: rec {
+        version = minJsonVersion;
+        name = "ruby-json-${version}";
+        src = pkgs.fetchurl {
+          url = "https://rubygems.org/gems/json-${version}.gem";
+          hash = "sha256-5+G9MYssN8TO7iREhByGU5vEYugfQNE0z5eCbLFOg88=";
+        };
+      });
 
   # Sadly, we cannot replace coreutils since the GNU implementations
   # behave differently.
@@ -336,6 +349,11 @@ let
       chmod u+w "$ruby_sh" "$bundler_setup_rb"
       echo -e "setup-ruby-path() { export HOMEBREW_RUBY_PATH=\"${ruby}/bin/ruby\"; }" >>"$ruby_sh"
       echo -e "$:.unshift \"${ruby.gems.fiddle}/${ruby.gemPath}/gems/fiddle-${ruby.gems.fiddle.version}/lib\"" >>"$bundler_setup_rb"
+      # Homebrew requires JSON >= ${minJsonVersion} to verify bottle attestations.
+      needs_json=$("${ruby}/bin/ruby" --disable=gems,rubyopt -rrubygems -rjson -e 'print Gem::Version.new(JSON::VERSION) < Gem::Version.new("${minJsonVersion}")')
+      if [[ "$needs_json" == true ]]; then
+        echo -e "$:.unshift \"${json}/${ruby.gemPath}/gems/json-${json.version}/lib\"" >>"$bundler_setup_rb"
+      fi
     fi
   '' + lib.optionalString (brew ? version) ''
     # Embed version number instead of checking with git
