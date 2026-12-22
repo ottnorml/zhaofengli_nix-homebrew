@@ -171,6 +171,27 @@ in
       ci.postScript = ''
         >&2 echo "Checking brew"
         which brew
+        >&2 echo "Checking managed Homebrew JSON support"
+        HOMEBREW_DEVELOPER=1 brew ruby -e '
+          require "json"
+          require "fiddle"
+          require "json/ext/parser"
+          require "json/ext/generator"
+
+          abort "managed Homebrew JSON is too old: #{JSON::VERSION}" if Gem::Version.new(JSON::VERSION) < Gem::Version.new("2.19.2")
+          abort "managed Homebrew JSON extensions are unavailable" unless defined?(JSON::Ext::Parser) && defined?(JSON::Ext::Generator)
+
+          payload = { "name" => "nix-homebrew", "values" => [ 1, true, nil ] }
+          abort "managed Homebrew JSON round trip failed" unless JSON.parse(JSON.generate(payload)) == payload
+
+          begin
+            JSON.parse(%({"duplicate":1,"duplicate":2}), allow_duplicate_key: false)
+          rescue JSON::ParserError
+            nil
+          else
+            abort "managed Homebrew JSON accepted duplicate keys"
+          end
+        '
       ''
       + lib.optionalString pkgs.stdenv.hostPlatform.isAarch64 ''
         >&2 echo "Checking that we can still use the unbound package"
